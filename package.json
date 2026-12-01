@@ -1,0 +1,6 @@
+{
+  "name": "link-journal",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/codec.test.mjs" }
+}

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com https://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f4f7f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101716" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Save links with a summary, tags and a note on why you saved them.">
+  <title>Link Journal</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Link Journal">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#links-title">Skip to your links</a>
+
+  <header class="app-header">
+    <div class="wrap header-inner">
+      <h1 class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>
+        Link Journal
+      </h1>
+      <div class="header-actions">
+        <p id="sync-status" class="sync-status" role="status" data-state="idle">Loading…</p>
+        <button type="button" id="sync-now" class="btn btn-quiet">Sync now</button>
+        <button type="button" id="open-settings" class="btn btn-quiet">Settings</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="setup-banner" class="setup-banner" role="alert" hidden>
+      <p id="setup-banner-text"></p>
+      <button type="button" id="setup-banner-open" class="btn">Open Settings</button>
+    </div>
+
+    <section class="add-panel" aria-labelledby="add-title">
+      <h2 id="add-title">Save a link</h2>
+      <form id="add-form" class="add-form" novalidate>
+        <div class="field">
+          <label for="add-url">Link</label>
+          <input id="add-url" name="url" type="url" required inputmode="url"
+                 autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                 enterkeyhint="next" placeholder="https://…" data-error="add-url-error">
+          <p id="add-url-error" class="error-msg">
+            <span class="error-icon" role="img" aria-label="Error">!</span>
+            Paste a full link that starts with https:// or http://.
+          </p>
+        </div>
+        <div class="field">
+          <label for="add-why">Why are you saving it? <span class="optional">(optional)</span></label>
+          <span id="add-why-hint" class="hint">A few words for future you, e.g. "method for chapter 3".</span>
+          <textarea id="add-why" name="why" rows="2" aria-describedby="add-why-hint" enterkeyhint="done"></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Save link</button>
+          <p id="add-feedback" class="add-feedback" role="status"></p>
+        </div>
+      </form>
+    </section>
+
+    <section class="list-panel" aria-labelledby="links-title">
+      <div class="list-head">
+        <h2 id="links-title" tabindex="-1">Your links <span id="links-count" class="count"></span></h2>
+        <search class="filters">
+          <div class="filter filter-text">
+            <label for="filter-q">Search</label>
+            <input id="filter-q" type="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Title, note, tag…">
+          </div>
+          <div class="filter">
+            <label for="filter-tag">Tag</label>
+            <select id="filter-tag"><option value="">All tags</option></select>
+          </div>
+          <div class="filter">
+            <label for="filter-status">Status</label>
+            <select id="filter-status">
+              <option value="">Any status</option>
+              <option value="to-read">To read</option>
+              <option value="read">Read</option>
+              <option value="useful">Useful</option>
+            </select>
+          </div>
+          <div class="filter">
+            <label for="filter-sort">Order</label>
+            <select id="filter-sort">
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </div>
+        </search>
+      </div>
+
+      <p id="empty-state" class="empty-state" hidden></p>
+      <ol id="links" class="links" aria-labelledby="links-title"></ol>
+    </section>
+  </main>
+
+  <div id="toasts" class="toasts" role="region" aria-label="Notifications"></div>
+  <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <!-- Settings -->
+  <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-title">
+    <form id="settings-form" class="sheet-form">
+      <h1 id="settings-title">Settings</h1>
+      <p class="sheet-note">Keys stay in this browser on this device. On iPhone, Safari and a Home Screen app keep separate settings, so enter them where you'll use the app.</p>
+
+      <fieldset>
+        <legend>Summaries (Gemini)</legend>
+        <div class="field">
+          <label for="set-gemini-key">Gemini API key</label>
+          <span id="set-gemini-key-hint" class="hint">Free key from Google AI Studio. See the setup guide.</span>
+          <input id="set-gemini-key" name="geminiKey" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="set-gemini-key-hint">
+        </div>
+        <div class="field">
+          <label for="set-model">Model</label>
+          <span id="set-model-hint" class="hint">Use "Check key" to list the models your key can use.</span>
+          <input id="set-model" name="model" type="text" list="model-options" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="set-model-hint">
+          <datalist id="model-options"></datalist>
+        </div>
+        <div class="check-row">
+          <button type="button" id="check-gemini" class="btn">Check key</button>
+          <p id="check-gemini-result" class="check-result" role="status"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Sync (private GitHub repo)</legend>
+        <p class="hint">Leave empty to keep links on this device only.</p>
+        <div class="field-row">
+          <div class="field">
+            <label for="set-owner">GitHub username</label>
+            <input id="set-owner" name="owner" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="set-repo">Data repo name</label>
+            <input id="set-repo" name="repo" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="link-journal-data">
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="set-branch">Branch</label>
+            <input id="set-branch" name="branch" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="main">
+          </div>
+          <div class="field">
+            <label for="set-path">File</label>
+            <input id="set-path" name="path" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="links.json">
+          </div>
+        </div>
+        <div class="field">
+          <label for="set-token">GitHub token</label>
+          <span id="set-token-hint" class="hint">Fine-grained token for the data repo only, with Contents read and write.</span>
+          <input id="set-token" name="token" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="set-token-hint">
+        </div>
+        <div class="check-row">
+          <button type="button" id="check-github" class="btn">Check connection</button>
+          <p id="check-github-result" class="check-result" role="status"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Your data</legend>
+        <div class="check-row">
+          <button type="button" id="export-json" class="btn">Download a copy (JSON)</button>
+          <button type="button" id="forget-keys" class="btn btn-danger-quiet">Remove keys from this device</button>
+        </div>
+      </fieldset>
+
+      <div class="sheet-actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save settings</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Edit -->
+  <dialog id="edit-dialog" class="sheet" aria-labelledby="edit-title">
+    <form id="edit-form" class="sheet-form">
+      <h1 id="edit-title">Edit link</h1>
+      <div class="field">
+        <label for="edit-title-input">Title</label>
+        <input id="edit-title-input" name="title" type="text" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="edit-why">Why you saved it</label>
+        <textarea id="edit-why" name="why" rows="2"></textarea>
+      </div>
+      <div class="field">
+        <label for="edit-tags">Tags</label>
+        <span id="edit-tags-hint" class="hint">Separate with commas.</span>
+        <input id="edit-tags" name="tags" type="text" autocomplete="off" autocapitalize="none" aria-describedby="edit-tags-hint">
+      </div>
+      <div class="field">
+        <label for="edit-summary">Summary</label>
+        <textarea id="edit-summary" name="summary" rows="4"></textarea>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Delete -->
+  <dialog id="delete-dialog" class="sheet sheet-small" aria-labelledby="delete-title" aria-describedby="delete-desc">
+    <form method="dialog" class="sheet-form">
+      <h1 id="delete-title">Delete this link?</h1>
+      <p id="delete-desc" class="delete-desc"></p>
+      <div class="sheet-actions">
+        <button type="submit" value="delete" class="btn btn-danger">Delete</button>
+        <button type="submit" value="cancel" class="btn" autofocus>Keep it</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="card-template">
+    <li>
+      <article class="card">
+        <header class="card-head">
+          <h3 class="card-title"><a class="card-link" target="_blank" rel="noopener noreferrer"></a></h3>
+          <p class="card-meta">
+            <span class="domain"></span>
+            <span aria-hidden="true">·</span>
+            <time class="saved-at"></time>
+            <span class="unsynced-badge" hidden>Not synced yet</span>
+          </p>
+        </header>
+        <div class="card-body">
+          <p class="why"><span class="why-label">Why:</span> <span class="why-text"></span></p>
+          <p class="summary"></p>
+          <ul class="tags" aria-label="Tags"></ul>
+        </div>
+        <footer class="card-actions">
+          <label class="status-field">
+            <span class="status-label">Status</span>
+            <select class="status-select">
+              <option value="to-read">To read</option>
+              <option value="read">Read</option>
+              <option value="useful">Useful</option>
+            </select>
+          </label>
+          <div class="card-buttons">
+            <button type="button" class="btn btn-small" data-action="summarize">Summarize again</button>
+            <button type="button" class="btn btn-small" data-action="edit">Edit</button>
+            <button type="button" class="btn btn-small btn-danger-quiet" data-action="delete">Delete</button>
+          </div>
+        </footer>
+      </article>
+    </li>
+  </template>
+</body>
+</html>
