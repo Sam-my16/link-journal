@@ -611,6 +611,16 @@ fieldset {
 
 legend { padding-inline: 0.35rem; }
 
+.provider-fields {
+  display: grid;
+  gap: 0.75rem;
+}
+
+#settings-form:has(#set-provider option[value="claude"]:checked) .provider-fields[data-provider="gemini"],
+#settings-form:has(#set-provider option[value="gemini"]:checked) .provider-fields[data-provider="claude"] {
+  display: none;
+}
+
 .field-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));

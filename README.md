@@ -3,7 +3,7 @@
 Save links you find, with a short summary, tags, the date you saved them, and a note on **why** you saved them, so you still know a few weeks later.
 
 - Runs as a static site on GitHub Pages. No server.
-- Summaries come from Gemini, which opens the page itself. The model is a setting, and other providers can be added in `js/ai.js`.
+- Summaries come from **Claude** (default: Claude Haiku 5.5) or **Gemini**, your choice in Settings. Both open the page themselves. Other providers can be added in `js/ai.js`.
 - Your links live in `links.json` in a **private** GitHub repo, so your iPhone and PC stay in sync and the data is plain JSON that any tool or agent can read.
 - On iPhone, an iOS Shortcut adds "Save to Link Journal" to the Share menu (WhatsApp, Safari, YouTube…) and asks for your note right away.
 
@@ -26,10 +26,15 @@ Built with the [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-
 4. **Permissions → Repository permissions → Contents → Read and write.** Nothing else.
 5. Generate and copy the token. You'll paste it into the app, never anywhere else.
 
-### 3. Get a Gemini API key
+### 3. Get an AI key (Claude or Gemini)
 
-1. Go to [Google AI Studio → API keys](https://aistudio.google.com/apikey) and create a key.
-2. Copy it.
+**Claude (default):**
+
+1. Sign in at the [Claude Console](https://platform.claude.com/) and add credits under **Settings → Billing** (minimum $5; the API has no free tier). A Claude Max, Ultra or Team plan includes monthly API credits you can claim instead.
+2. Under **API keys**, create a key and copy it.
+3. With Claude Haiku 5.5, a summary costs roughly a tenth of a cent, so $5 lasts a few thousand links. You can set a monthly spend limit in the Console.
+
+**Gemini (alternative):** go to [Google AI Studio → API keys](https://aistudio.google.com/apikey) and create a key.
 
 ### 4. Publish the app on GitHub Pages
 
@@ -41,7 +46,7 @@ Built with the [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-
 ### 5. Enter your keys (on each device)
 
 1. Open the app and tap **Settings**.
-2. Paste the Gemini key, tap **Check key**. Pick a model if it suggests one.
+2. Under **Summaries**, pick the AI service, paste its key and tap **Check key**. Pick a model if it suggests one.
 3. Fill in your GitHub username, `link-journal-data`, and the token. Tap **Check connection**.
 4. Tap **Save settings**.
 
@@ -71,10 +76,11 @@ Now in WhatsApp: long-press the message with the link → **Share…** (or **For
 
 ## Security notes
 
-- Your Gemini key and GitHub token are stored only in the browser on each device (`localStorage`). They're never in the code or the repo.
+- Your AI key and GitHub token are stored only in the browser on each device (`localStorage`). They're never in the code or the repo.
 - All GitHub Pages sites under one account share the same web origin (`your-username.github.io`), so another Pages site you publish could read that storage. That's why the token should be **fine-grained, limited to the data repo, with Contents only**. If a token leaks, delete it on GitHub and make a new one.
 - **Settings → Remove keys from this device** clears both keys from that browser.
-- The page has a strict Content Security Policy: it only loads its own files and talks only to `api.github.com` and Gemini.
+- The page has a strict Content Security Policy: it only loads its own files and talks only to `api.github.com`, `api.anthropic.com` and Gemini.
+- Your Claude or Gemini key is sent only to that service, straight from your browser.
 
 ## Your data, for any tool or agent
 
@@ -105,7 +111,9 @@ In browsers that support [WebMCP](https://github.com/webmachinelearning/webmcp),
 
 ### Use a different AI model
 
-`js/ai.js` keeps providers behind one interface (`summarize` and `listModels`). To add another (OpenAI, Claude, a local model), add an object to `providers` and set `provider` in settings. Note that most other APIs can't open web pages by themselves, unlike Gemini's URL context.
+`js/ai.js` keeps providers behind one interface (`hasKey`, `summarize`, `listModels`, `modelOf`). Claude and Gemini are built in. To add another (OpenAI, a local model), add an object to `providers` and an option to the AI service list in Settings. The service needs a way to open web pages itself (Claude uses its web fetch tool, Gemini its URL context), since the app has no server.
+
+The Claude provider uses the official Anthropic SDK, bundled into `js/vendor/anthropic-sdk.js` because GitHub Pages has no build step. To update it: `npm install`, then `npm run vendor`.
 
 ## Develop locally
 
@@ -128,7 +136,8 @@ node --test tests/codec.test.mjs
 | `js/app.js` | UI: saving, filters, dialogs, settings, Shortcut links |
 | `js/store.js` | Local-first store with a sync queue (works offline) |
 | `js/github.js` | Reads and writes `links.json` through the GitHub API |
-| `js/ai.js` | Summary providers (Gemini) |
+| `js/ai.js` | Summary providers (Claude, Gemini) |
+| `js/vendor/anthropic-sdk.js` | Bundled Anthropic SDK (loaded only when Claude is selected) |
 | `js/codec.js` | Pure helpers (base64, URL parsing, JSON parsing), unit tested |
 | `js/webmcp.js` | Agent tools for browsers with WebMCP |
 | `sw.js` | Offline support, network-first so updates show up right away |

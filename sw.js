@@ -1,7 +1,7 @@
 // Offline support for the app shell. Network first, so a new deploy shows up on
 // the next load; the cache is only a fallback when offline.
 // GitHub and Gemini requests are never touched.
-const CACHE = 'link-journal-v1';
+const CACHE = 'link-journal-v2';
 const SHELL = [
   './',
   './index.html',

@@ -1,7 +1,9 @@
-// Summary providers. Each provider exposes the same two functions, so another
-// model (OpenAI, Claude, a local model…) can be added without touching the UI:
+// Summary providers. Each provider exposes the same interface, so another
+// model (OpenAI, a local model…) can be added without touching the UI:
+//   hasKey(settings) -> boolean
 //   summarize({url, why, knownTags}, settings, signal) -> {readable, title, summary, tags, model}
 //   listModels(settings, signal) -> string[]
+//   modelOf(settings) -> string
 import { parseModelJson } from './codec.js';
 
 export class AiError extends Error {
@@ -75,6 +77,8 @@ async function geminiFetch(path, settings, init = {}, signal) {
 
 const gemini = {
   label: 'Gemini',
+  hasKey: (settings) => Boolean(settings.geminiKey),
+  modelOf: (settings) => settings.model || 'gemini-2.5-flash',
 
   async summarize(input, settings, signal) {
     const model = settings.model || 'gemini-2.5-flash';
@@ -125,8 +129,104 @@ const gemini = {
   },
 };
 
-export const providers = { gemini };
+// ---------- Claude (Anthropic) ----------
+// The official SDK is bundled in js/vendor (no build step on GitHub Pages) and
+// only loaded when Claude is the chosen provider.
+
+let anthropicModule = null;
+async function claudeClient(settings) {
+  if (!settings.claudeKey) {
+    throw new AiError('Add a Claude API key in Settings to get summaries.', { needsKey: true });
+  }
+  anthropicModule ??= import('./vendor/anthropic-sdk.js');
+  const { default: Anthropic } = await anthropicModule;
+  // The key is the user's own, typed into this page and kept on this device.
+  const client = new Anthropic({ apiKey: settings.claudeKey, dangerouslyAllowBrowser: true, timeout: TIMEOUT_MS, maxRetries: 1 });
+  return { Anthropic, client };
+}
+
+function claudeErrorMessage(Anthropic, error, settings) {
+  if (error instanceof Anthropic.AuthenticationError) return new AiError('Claude rejected the API key. Check it in Settings.', { needsKey: true });
+  if (error instanceof Anthropic.PermissionDeniedError) return new AiError(`Claude refused the request: ${error.message}`, { needsKey: true });
+  if (error instanceof Anthropic.NotFoundError) return new AiError(`Model "${claudeModel(settings)}" isn't available. Use "Check key" in Settings to pick another.`);
+  if (error instanceof Anthropic.RateLimitError) return new AiError('Claude rate limit reached. Wait a minute, then use "Summarize again".');
+  if (error instanceof Anthropic.BadRequestError && /credit balance/i.test(error.message)) return new AiError('Your Claude account has no credits left. Add credits in the Claude Console (Billing).');
+  if (error instanceof Anthropic.APIConnectionTimeoutError) return new AiError('Claude took too long to answer. Try again.');
+  if (error instanceof Anthropic.APIConnectionError) return new AiError("Couldn't reach Claude. Check your connection and try again.");
+  if (error instanceof Anthropic.APIError) return new AiError(`Claude error ${error.status ?? ''}: ${error.message}`.trim());
+  return null;
+}
+
+const claudeModel = (settings) => settings.claudeModel || 'claude-haiku-5-5';
+
+const claude = {
+  label: 'Claude',
+  hasKey: (settings) => Boolean(settings.claudeKey),
+  modelOf: claudeModel,
+
+  async summarize(input, settings, signal) {
+    const { Anthropic, client } = await claudeClient(settings);
+    const model = claudeModel(settings);
+    const messages = [{ role: 'user', content: buildPrompt(input) }];
+    const params = {
+      model,
+      max_tokens: 4000,
+      // Summaries are routine work: low effort keeps it fast and cheap.
+      output_config: { effort: 'low' },
+      // Web fetch lets Claude open the page itself (no extra charge beyond tokens).
+      // max_content_tokens caps what one long page can cost.
+      tools: [{ type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 2, max_content_tokens: 20000 }],
+    };
+
+    let response;
+    const content = [];
+    try {
+      // A turn that uses server tools can pause; continue it a couple of times.
+      for (let round = 0; round < 3; round += 1) {
+        response = await client.messages.create({ ...params, messages }, { signal });
+        content.push(...response.content);
+        if (response.stop_reason !== 'pause_turn') break;
+        messages.push({ role: 'assistant', content: response.content });
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      throw claudeErrorMessage(Anthropic, error, settings) ?? error;
+    }
+
+    if (response.stop_reason === 'refusal') {
+      throw new AiError('Claude declined to summarize this link. Add a summary yourself with Edit.');
+    }
+
+    const fetches = content.filter((block) => block.type === 'web_fetch_tool_result');
+    const fetchedOk = fetches.some((block) => block.content?.type === 'web_fetch_result');
+    const text = content.filter((block) => block.type === 'text').map((block) => block.text).join('');
+    const parsed = parseModelJson(text);
+    if (!parsed) {
+      if (response.stop_reason === 'max_tokens') throw new AiError('Claude ran out of room before answering. Try again.');
+      throw new AiError("Claude's answer wasn't in the expected format. Try again.");
+    }
+    // Trust the fetch result over the model's own claim: no page read, no summary.
+    if (!fetchedOk) {
+      parsed.readable = false;
+      parsed.summary = '';
+    }
+    return { ...parsed, model };
+  },
+
+  async listModels(settings, signal) {
+    const { Anthropic, client } = await claudeClient(settings);
+    try {
+      const ids = [];
+      for await (const m of client.models.list({ limit: 100 }, { signal })) ids.push(m.id);
+      return ids;
+    } catch (error) {
+      throw claudeErrorMessage(Anthropic, error, settings) ?? error;
+    }
+  },
+};
+
+export const providers = { claude, gemini };
 
 export function providerFor(settings) {
-  return providers[settings.provider] ?? gemini;
+  return providers[settings.provider] ?? claude;
 }

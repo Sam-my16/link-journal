@@ -7,6 +7,11 @@ import { registerAgentTools } from './webmcp.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 
+const SETTING_FIELDS = ['provider', 'claudeKey', 'claudeModel', 'geminiKey', 'model', 'owner', 'repo', 'branch', 'path', 'token'];
+/** True when the chosen AI service has a key on this device. */
+const aiReady = (s) => providerFor(s).hasKey(s);
+const aiName = (s) => providerFor(s).label;
+
 let settings = loadSettings();
 store.init(settings);
 
@@ -177,7 +182,7 @@ function summaryText(link) {
     case 'unreadable':
       return "Couldn't read this page (it may need a login or block automated readers). Your note is saved; add a summary yourself with Edit.";
     case 'needs-key':
-      return 'No summary yet: add a Gemini API key in Settings, then use Summarize.';
+      return `No summary yet: add a ${aiName(settings)} API key in Settings, then use Summarize.`;
     case 'error':
       return `No summary yet. ${link.summaryError || 'Something went wrong.'}`;
     default:
@@ -345,7 +350,7 @@ async function runSummaryQueue() {
 async function summarize(id) {
   const link = store.getLink(id);
   if (!link) return;
-  if (!settings.geminiKey) {
+  if (!aiReady(settings)) {
     store.upsert({ ...link, summaryStatus: 'needs-key', summaryError: '' });
     return;
   }
@@ -426,7 +431,7 @@ els.addForm.addEventListener('submit', (event) => {
   els.addForm.reset();
   els.addUrl.closest('.field').classList.remove('is-invalid');
   refreshUrlAria();
-  els.addFeedback.textContent = settings.geminiKey ? 'Saved. Summary on its way.' : 'Saved. Add a Gemini key in Settings to get summaries.';
+  els.addFeedback.textContent = aiReady(settings) ? 'Saved. Summary on its way.' : `Saved. Add a ${aiName(settings)} key in Settings to get summaries.`;
   setTimeout(() => { els.addFeedback.textContent = ''; }, 6000);
 });
 
@@ -564,8 +569,8 @@ els.deleteDialog.addEventListener('close', () => {
 
 $('#open-settings').addEventListener('click', () => {
   const f = els.settingsForm.elements;
-  for (const key of ['geminiKey', 'model', 'owner', 'repo', 'branch', 'path', 'token']) f[key].value = settings[key] ?? '';
-  $('#check-gemini-result').textContent = '';
+  for (const key of SETTING_FIELDS) f[key].value = settings[key] ?? '';
+  $('#check-ai-result').textContent = '';
   $('#check-github-result').textContent = '';
   els.settingsDialog.showModal();
 });
@@ -573,31 +578,37 @@ $('#open-settings').addEventListener('click', () => {
 function formSettings() {
   const f = els.settingsForm.elements;
   const draft = { ...settings };
-  for (const key of ['geminiKey', 'model', 'owner', 'repo', 'branch', 'path', 'token']) draft[key] = f[key].value.trim();
+  for (const key of SETTING_FIELDS) draft[key] = f[key].value.trim();
   draft.branch ||= 'main';
   draft.path ||= 'links.json';
   draft.model ||= 'gemini-2.5-flash';
+  draft.claudeModel ||= 'claude-haiku-5-5';
+  draft.provider ||= 'claude';
   return draft;
 }
 
-$('#check-gemini').addEventListener('click', async () => {
-  const out = $('#check-gemini-result');
+$('#check-ai').addEventListener('click', async () => {
+  const out = $('#check-ai-result');
   const draft = formSettings();
+  const provider = providerFor(draft);
+  const model = provider.modelOf(draft);
   out.dataset.tone = '';
-  if (!draft.geminiKey) {
+  if (!provider.hasKey(draft)) {
     out.dataset.tone = 'warn';
-    out.textContent = 'Paste your Gemini API key first.';
+    out.textContent = `Paste your ${provider.label} API key first.`;
     return;
   }
   out.textContent = 'Checking…';
   try {
-    const models = await providerFor(draft).listModels(draft);
-    $('#model-options').replaceChildren(...models.map((name) => new Option(name, name)));
-    const hasModel = models.includes(draft.model);
+    const models = await provider.listModels(draft);
+    const list = draft.provider === 'gemini' ? $('#model-options') : $('#claude-model-options');
+    list.replaceChildren(...models.map((name) => new Option(name, name)));
+    const hasModel = models.includes(model);
+    const suggestion = models.find((m) => /haiku|flash/.test(m)) ?? models[0] ?? 'none found';
     out.dataset.tone = hasModel ? 'ok' : 'warn';
     out.textContent = hasModel
-      ? `Key works. "${draft.model}" is available.`
-      : `Key works, but "${draft.model}" isn't in your list. Pick one from the Model field (e.g. ${models.find((m) => /flash/.test(m)) ?? models[0] ?? 'none found'}).`;
+      ? `Key works. "${model}" is available.`
+      : `Key works, but "${model}" isn't in your list. Pick one from the Model field (e.g. ${suggestion}).`;
   } catch (error) {
     out.dataset.tone = 'error';
     out.textContent = error.message;
@@ -651,8 +662,10 @@ els.settingsForm.addEventListener('submit', (event) => {
   else toast('Settings saved.');
 
   if (!$('#setup-banner').hidden) showSetupBanner();
-  if (settings.geminiKey && !before.geminiKey) {
-    for (const link of store.links()) if (link.summaryStatus === 'needs-key') queueSummary(link.id);
+  // A key was just added, or the AI service changed: retry links that have no summary yet.
+  const newAi = aiReady(settings) && (!aiReady(before) || before.provider !== settings.provider);
+  if (newAi) {
+    for (const link of store.links()) if (['needs-key', 'error'].includes(link.summaryStatus)) queueSummary(link.id);
   }
   render();
 });
@@ -672,8 +685,9 @@ $('#export-json').addEventListener('click', () => {
 $('#forget-keys').addEventListener('click', () => {
   const f = els.settingsForm.elements;
   f.geminiKey.value = '';
+  f.claudeKey.value = '';
   f.token.value = '';
-  settings = saveSettings({ ...settings, geminiKey: '', token: '' });
+  settings = saveSettings({ ...settings, geminiKey: '', claudeKey: '', token: '' });
   store.setSettings(settings);
   removeStored('syncedAt');
   $('#check-github-result').textContent = 'Keys removed from this device. Your links are still on GitHub.';
@@ -722,15 +736,15 @@ function handleIncoming() {
 function showSetupBanner() {
   const missing = [];
   if (!syncConfigured(settings)) missing.push('sync');
-  if (!settings.geminiKey) missing.push('summaries');
+  if (!aiReady(settings)) missing.push('summaries');
   const banner = $('#setup-banner');
   if (!missing.length) {
     banner.hidden = true;
     return;
   }
   $('#setup-banner-text').textContent = missing.includes('sync')
-    ? "Sync isn't set up in this browser, so this link is saved only on this device. Open Settings and add your GitHub details (and Gemini key) here."
-    : 'No Gemini key in this browser, so links get no summary. Open Settings and add your key.';
+    ? "Sync isn't set up in this browser, so this link is saved only on this device. Open Settings and add your GitHub details (and AI key) here."
+    : `No ${aiName(settings)} key in this browser, so links get no summary. Open Settings and add your key.`;
   banner.hidden = false;
 }
 
@@ -752,7 +766,7 @@ render();
 handleIncoming();
 store.sync().catch(() => {}).finally(() => {
   // Pick up summaries that were interrupted (page closed mid-request).
-  if (!settings.geminiKey) return;
+  if (!aiReady(settings)) return;
   for (const link of store.links()) if (link.summaryStatus === 'pending') queueSummary(link.id);
 });
 lastAutoSync = Date.now();

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com https://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com https://api.anthropic.com https://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#f4f7f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101716" media="(prefers-color-scheme: dark)">
@@ -111,21 +111,43 @@
       <p class="sheet-note">Keys stay in this browser on this device. On iPhone, Safari and a Home Screen app keep separate settings, so enter them where you'll use the app.</p>
 
       <fieldset>
-        <legend>Summaries (Gemini)</legend>
+        <legend>Summaries</legend>
         <div class="field">
-          <label for="set-gemini-key">Gemini API key</label>
-          <span id="set-gemini-key-hint" class="hint">Free key from Google AI Studio. See the setup guide.</span>
-          <input id="set-gemini-key" name="geminiKey" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="set-gemini-key-hint">
+          <label for="set-provider">AI service</label>
+          <select id="set-provider" name="provider">
+            <option value="claude">Claude (Anthropic)</option>
+            <option value="gemini">Gemini (Google)</option>
+          </select>
         </div>
-        <div class="field">
-          <label for="set-model">Model</label>
-          <span id="set-model-hint" class="hint">Use "Check key" to list the models your key can use.</span>
-          <input id="set-model" name="model" type="text" list="model-options" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="set-model-hint">
-          <datalist id="model-options"></datalist>
+        <div class="provider-fields" data-provider="claude">
+          <div class="field">
+            <label for="set-claude-key">Claude API key</label>
+            <span id="set-claude-key-hint" class="hint">From the Claude Console (API keys). Usage is billed to your Claude account.</span>
+            <input id="set-claude-key" name="claudeKey" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="set-claude-key-hint">
+          </div>
+          <div class="field">
+            <label for="set-claude-model">Model</label>
+            <span id="set-claude-model-hint" class="hint">claude-haiku-5-5 is the cheapest. "Check key" lists the others.</span>
+            <input id="set-claude-model" name="claudeModel" type="text" list="claude-model-options" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="set-claude-model-hint">
+            <datalist id="claude-model-options"></datalist>
+          </div>
+        </div>
+        <div class="provider-fields" data-provider="gemini">
+          <div class="field">
+            <label for="set-gemini-key">Gemini API key</label>
+            <span id="set-gemini-key-hint" class="hint">From Google AI Studio. See the setup guide.</span>
+            <input id="set-gemini-key" name="geminiKey" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="set-gemini-key-hint">
+          </div>
+          <div class="field">
+            <label for="set-model">Model</label>
+            <span id="set-model-hint" class="hint">Use "Check key" to list the models your key can use.</span>
+            <input id="set-model" name="model" type="text" list="model-options" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="set-model-hint">
+            <datalist id="model-options"></datalist>
+          </div>
         </div>
         <div class="check-row">
-          <button type="button" id="check-gemini" class="btn">Check key</button>
-          <p id="check-gemini-result" class="check-result" role="status"></p>
+          <button type="button" id="check-ai" class="btn">Check key</button>
+          <p id="check-ai-result" class="check-result" role="status"></p>
         </div>
       </fieldset>
 

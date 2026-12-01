@@ -29,7 +29,9 @@ export function remove(key) {
 }
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  provider: 'gemini',
+  provider: 'claude',
+  claudeKey: '',
+  claudeModel: 'claude-haiku-5-5',
   geminiKey: '',
   model: 'gemini-2.5-flash',
   owner: '',
